@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nexus TG</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0e1621;
+      --sidebar: #17212b;
+      --panel: #17212b;
+      --hover: #202b36;
+      --active: #2b5278;
+      --border: #0b121a;
+      --line: rgba(255, 255, 255, 0.06);
+      --text: #f5f5f5;
+      --muted: #7f91a4;
+      --accent: #5288c1;
+      --accent-bright: #6ab3f3;
+      --msg-in: #182533;
+      --msg-out: #2b5278;
+      --danger: #e53935;
+      --badge: #5288c1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-size: 15px;
+      overflow: hidden;
+    }
+    .hidden { display: none !important; }
+    .app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; max-width: 980px; margin: 0 auto; background: var(--bg); position: relative; }
+
+    /* Auth */
+    .auth-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--bg); }
+    .auth-card { width: 100%; max-width: 380px; background: var(--sidebar); border: 1px solid var(--line); border-radius: 16px; padding: 28px 22px; display: flex; flex-direction: column; gap: 14px; }
+    .tg-logo { width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(135deg, #37aee2, #1e96c8); display: grid; place-items: center; margin: 0 auto; }
+    .tg-logo svg { width: 34px; height: 34px; fill: #fff; transform: translateX(-2px); }
+    .auth-title { text-align: center; font-size: 1.35rem; font-weight: 700; }
+    .auth-sub { text-align: center; font-size: 0.85rem; color: var(--muted); }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--bg); padding: 4px; border-radius: 10px; }
+    .tab-btn { background: transparent; color: var(--muted); border: none; padding: 8px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .tab-btn.active { background: var(--active); color: #fff; }
+    input, button { font-family: inherit; font-size: 0.94rem; outline: none; }
+    .field { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+    .field:focus { border-color: var(--accent-bright); }
+    .btn-primary { width: 100%; background: var(--accent); color: #fff; border: none; border-radius: 10px; padding: 12px; font-weight: 600; cursor: pointer; }
+    .btn-primary:active { opacity: 0.85; }
+    .err { color: #ff8a80; font-size: 0.82rem; text-align: center; }
+    .hint { color: var(--muted); font-size: 0.74rem; text-align: center; }
+
+    /* Main Shell */
+    .shell { flex: 1; display: grid; grid-template-columns: 1fr; height: 100%; overflow: hidden; }
+    @media (min-width: 720px) {
+      .shell { grid-template-columns: 340px 1fr; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+      .back-btn { display: none !important; }
+    }
+
+    /* Sidebar / Chat List */
+    .sidebar { display: flex; flex-direction: column; background: var(--sidebar); border-right: 1px solid var(--border); height: 100%; overflow: hidden; }
+    .sb-top { padding: 10px 12px; display: flex; align-items: center; gap: 10px; }
+    .icon-btn { width: 38px; height: 38px; border-radius: 50%; background: transparent; border: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; flex: 0 0 auto; }
+    .icon-btn:hover { background: var(--hover); color: var(--text); }
+    .icon-btn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .search-box { flex: 1; background: var(--hover); color: var(--text); border: none; border-radius: 20px; padding: 9px 14px; font-size: 0.9rem; }
+    .chat-list { flex: 1; overflow-y: auto; }
+    .section-lbl { padding: 8px 14px 4px; font-size: 0.74rem; font-weight: 700; color: var(--accent-bright); text-transform: uppercase; letter-spacing: 0.04em; }
+    .chat-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer; transition: background 0.12s; }
+    .chat-row:hover { background: var(--hover); }
+    .chat-row.active { background: var(--active); }
+    .avatar { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 1.05rem; color: #fff; flex: 0 0 auto; user-select: none; }
+    .avatar.sm { width: 40px; height: 40px; font-size: 0.95rem; }
+    .chat-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .chat-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .chat-name { font-weight: 600; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chat-time { font-size: 0.72rem; color: var(--muted); flex: 0 0 auto; }
+    .chat-row.active .chat-time, .chat-row.active .chat-preview { color: rgba(255,255,255,0.8); }
+    .chat-bot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .chat-preview { font-size: 0.84rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .unread { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--badge); color: #fff; font-size: 0.72rem; font-weight: 700; display: grid; place-items: center; }
+    .fab { position: fixed; right: 18px; bottom: 18px; width: 54px; height: 54px; border-radius: 50%; background: var(--accent); color: #fff; border: none; box-shadow: 0 6px 18px rgba(0,0,0,0.45); display: grid; place-items: center; cursor: pointer; z-index: 20; }
+    @media (min-width: 720px) { .fab { position: absolute; left: 274px; right: auto; bottom: 18px; } }
+    .fab svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+    /* Chat View */
+    .chat-view { display: flex; flex-direction: column; height: 100%; background: var(--bg); overflow: hidden; position: relative; }
+    .chat-header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); min-height: 58px; }
+    .ch-info { flex: 1; min-width: 0; }
+    .ch-name { font-weight: 600; font-size: 0.98rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ch-status { font-size: 0.76rem; color: var(--accent-bright); }
+    .messages { flex: 1; overflow-y: auto; padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+    .msg-row { display: flex; width: 100%; }
+    .msg-row.mine { justify-content: flex-end; }
+    .bubble { max-width: 80%; padding: 8px 11px 6px; border-radius: 12px; background: var(--msg-in); color: var(--text); position: relative; word-break: break-word; }
+    .msg-row.mine .bubble { background: var(--msg-out); border-bottom-right-radius: 4px; }
+    .msg-row.other .bubble { border-bottom-left-radius: 4px; }
+    .msg-author { font-size: 0.76rem; font-weight: 600; color: var(--accent-bright); margin-bottom: 2px; }
+    .msg-reply { border-left: 2px solid var(--accent-bright); background: rgba(0,0,0,0.2); padding: 3px 7px; border-radius: 4px; font-size: 0.76rem; color: rgba(255,255,255,0.8); margin-bottom: 4px; }
+    .msg-text { font-size: 0.93rem; line-height: 1.38; white-space: pre-wrap; }
+    .msg-foot { display: flex; justify-content: flex-end; align-items: center; gap: 4px; font-size: 0.68rem; color: rgba(255,255,255,0.58); margin-top: 2px; }
+    .checks { color: #8ad4ff; letter-spacing: -2px; font-size: 0.74rem; }
+    .bubble-actions { display: none; gap: 6px; margin-top: 4px; }
+    .bubble.show-actions .bubble-actions { display: flex; }
+    .mini-act { background: rgba(0,0,0,0.28); color: #fff; border: none; border-radius: 6px; padding: 3px 7px; font-size: 0.7rem; cursor: pointer; }
+    .mini-act.del { color: #ff9e9e; }
+
+    /* Reply Bar + Composer */
+    .reply-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 14px; background: var(--panel); border-top: 1px solid var(--line); border-left: 3px solid var(--accent-bright); font-size: 0.8rem; }
+    .reply-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+    .composer { display: flex; align-items: center; gap: 6px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--border); }
+    .composer input { flex: 1; background: transparent; color: var(--text); border: none; padding: 10px 8px; font-size: 0.95rem; }
+    .send-btn { width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #fff; border: none; display: grid; place-items: center; cursor: pointer; flex: 0 0 auto; }
+    .send-btn svg { width: 20px; height: 20px; fill: #fff; transform: translateX(1px); }
+
+    .empty { flex: 1; display: grid; place-items: center; color: var(--muted); text-align: center; padding: 20px; }
+    .empty-pill { background: rgba(24, 37, 51, 0.85); padding: 8px 16px; border-radius: 999px; font-size: 0.86rem; }
+
+    /* Modal */
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: grid; place-items: center; padding: 16px; z-index: 50; }
+    .modal-card { width: 100%; max-width: 360px; background: var(--sidebar); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--line); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .btn-ghost { background: transparent; color: var(--accent-bright); border: none; padding: 9px 14px; font-weight: 600; cursor: pointer; border-radius: 8px; }
+
+    /* Mobile view toggle */
+    @media (max-width: 719px) {
+      .shell.in-chat .sidebar { display: none; }
+      .shell:not(.in-chat) .chat-view { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Auth -->
+    <section id="auth-screen" class="auth-wrap">
+      <div class="auth-card">
+        <div class="tg-logo">
+          <svg viewBox="0 0 24 24"><path d="M9.04 15.32l-.38 5.36c.55 0 .78-.23 1.07-.51l2.56-2.45 5.31 3.88c.97.54 1.66.26 1.92-.9l3.48-16.3c.31-1.44-.52-2-1.46-1.65L1.12 10.6c-1.39.54-1.37 1.32-.24 1.67l5.22 1.63L18.22 6.3c.57-.38 1.09-.17.66.21"/></svg>
+        </div>
+        <div class="auth-title">Nexus TG</div>
+        <div class="auth-sub">Мессенджер в стиле Telegram</div>
+        <div class="tabs">
+          <button id="m-login" class="tab-btn active" type="button">Вход</button>
+          <button id="m-reg" class="tab-btn" type="button">Регистрация</button>
+        </div>
+        <input id="in-name" class="field" type="text" placeholder="Имя (например, Фаррух)" maxlength="40" />
+        <input id="in-nick" class="field" type="text" placeholder="Никнейм (@username)" maxlength="32" autocomplete="username" />
+        <input id="in-code" class="field" type="password" placeholder="Код доступа (от 4 символов)" autocomplete="current-password" />
+        <div id="auth-err" class="err hidden"></div>
+        <button id="auth-go" class="btn-primary" type="button">Войти</button>
+        <div id="auth-hint" class="hint"></div>
+      </div>
+    </section>
+
+    <!-- Shell -->
+    <div id="shell" class="shell hidden">
+      <aside class="sidebar">
+        <div class="sb-top">
+          <button id="btn-logout" class="icon-btn" title="Выйти" type="button">
+            <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+          <input id="search" class="search-box" type="search" placeholder="Поиск людей и чатов..." />
+        </div>
+        <div id="chat-list" class="chat-list"></div>
+        <button id="fab-new" class="fab" title="Новая группа" type="button">
+          <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        </button>
+      </aside>
+
+      <main class="chat-view">
+        <div id="no-chat" class="empty">
+          <div class="empty-pill">Выберите чат или найдите человека по имени</div>
+        </div>
+
+        <div id="active-chat-wrap" class="chat-view hidden">
+          <div class="chat-header">
+            <button id="back-btn" class="icon-btn back-btn" type="button">
+              <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <div id="ch-avatar" class="avatar sm">N</div>
+            <div class="ch-info">
+              <div id="ch-name" class="ch-name">Чат</div>
+              <div id="ch-status" class="ch-status">в сети</div>
+            </div>
+          </div>
+
+          <div id="messages" class="messages"></div>
+
+          <div id="reply-bar" class="reply-bar hidden">
+            <span id="reply-preview"></span>
+            <button id="reply-cancel" class="btn-ghost" type="button" style="padding:2px 6px;">✕</button>
+          </div>
+
+          <div class="composer">
+            <input id="msg-input" type="text" placeholder="Сообщение..." autocomplete="off" />
+            <button id="send-btn" class="send-btn" type="button" title="Отправить">
+              <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+            </button>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- New Group Modal -->
+    <div id="modal-group" class="modal-bg hidden">
+      <div class="modal-card">
+        <div style="font-weight:700;font-size:1.05rem;">Новая группа</div>
+        <input id="group-name" class="field" type="text" placeholder="Название группы" maxlength="50" />
+        <div class="modal-actions">
+          <button id="group-cancel" class="btn-ghost" type="button">Отмена</button>
+          <button id="group-create" class="btn-primary" type="button" style="width:auto;padding:9px 18px;">Создать</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://qneogiylvbiwhurratqp.supabase.co";
+    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+    const hasKey = Boolean(SUPABASE_ANON_KEY && SUPABASE_ANON_KEY !== "YOUR_SUPABASE_ANON_KEY");
+    const db = hasKey && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+    const el = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const norm = (s) => String(s || "").trim().replace(/^@+/, "").toLowerCase();
+    const nickToEmail = (n) => Array.from(n).map((c) => (/[a-z0-9._-]/.test(c) ? c : "u" + c.charCodeAt(0).toString(16))).join("") + "@nexus.local";
+    const codeToPass = (c) => (c.length >= 6 ? c : c + "_nx#");
+    const dmKey = (a, b) => [String(a), String(b)].sort().join("__");
+    const timeStr = (iso) => iso ? new Date(iso).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "";
+    const COLORS = ["#e17076", "#eda86c", "#a695e7", "#7bc862", "#65aadd", "#ee7aae", "#6ec9cb"];
+    const avatarColor = (s) => COLORS[Math.abs(Array.from(String(s || "N")).reduce((a, c) => a + c.charCodeAt(0), 0)) % COLORS.length];
+
+    // Local fallback storage
+    const lsGet = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch { return fb; } };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+    let authMode = "login", me = null, activeChat = null, replyTo = null;
+    let profiles = new Map(), chats = [], allMsgs = [], rtSub = null;
+
+    const readKey = () => `nx_tg_read_${me?.id || "anon"}`;
+    const getReadMap = () => lsGet(readKey(), {});
+    const markRead = (chatId, iso) => {
+      if (!chatId) return;
+      const m = getReadMap();
+      m[String(chatId)] = iso || new Date().toISOString();
+      lsSet(readKey(), m);
+    };
+
+    const userName = (id, fb) => {
+      const p = profiles.get(String(id));
+      return p?.display_nick || p?.nick || fb || "Пользователь";
+    };
+
+    function setAuthMode(m) {
+      authMode = m;
+      el("m-login").classList.toggle("active", m === "login");
+      el("m-reg").classList.toggle("active", m === "reg");
+      el("auth-go").textContent = m === "login" ? "Войти" : "Создать аккаунт";
+      el("auth-err").classList.add("hidden");
+    }
+
+    function showAuthErr(msg) {
+      el("auth-err").textContent = msg;
+      el("auth-err").classList.remove("hidden");
+    }
+
+    async function doAuth() {
+      const display = el("in-name").value.trim();
+      const nick = norm(el("in-nick").value);
+      const code = el("in-code").value;
+      if (nick.length < 2) return showAuthErr("Никнейм минимум 2 символа");
+      if (code.length < 4) return showAuthErr("Код доступа минимум 4 символа");
+
+      if (db) {
+        const email = nickToEmail(nick), password = codeToPass(code);
+        const res = authMode === "reg"
+          ? await db.auth.signUp({ email, password, options: { data: { nick, display_nick: display || nick } } })
+          : await db.auth.signInWithPassword({ email, password });
+        if (res.error) return showAuthErr(authMode === "login" ? "Неверный ник или код" : res.error.message);
+        const u = res.data.user;
+        me = { id: u.id, nick: u.user_metadata?.nick || nick, name: display || u.user_metadata?.display_nick || nick };
+        await db.from("profiles").upsert({ id: me.id, nick: me.nick, display_nick: me.name }, { onConflict: "id" });
+        lsSet("nx_tg_session", me);
+        bootApp();
+        return;
+      }
+
+      const users = lsGet("nx_tg_users", {});
+      if (authMode === "reg") {
+        if (users[nick]) return showAuthErr("Этот никнейм уже занят");
+        users[nick] = { id: "u_" + Date.now(), nick, name: display || nick, code };
+        lsSet("nx_tg_users", users);
+        me = { id: users[nick].id, nick, name: users[nick].name };
+      } else {
+        const ex = users[nick];
+        if (!ex || ex.code !== code) return showAuthErr("Неверный ник или код");
+        me = { id: ex.id, nick: ex.nick, name: display || ex.name || ex.nick };
+      }
+      const pMap = lsGet("nx_tg_profiles", {});
+      pMap[me.id] = { id: me.id, nick: me.nick, display_nick: me.name };
+      lsSet("nx_tg_profiles", pMap);
+      lsSet("nx_tg_session", me);
+      bootApp();
+    }
+
+    async function loadAllData() {
+      if (db) {
+        const [pRes, cRes, mRes] = await Promise.all([
+          db.from("profiles").select("*"),
+          db.from("chats").select("*").order("created_at", { ascending: false }),
+          db.from("messages").select("*").order("created_at", { ascending: true })
+        ]);
+        profiles = new Map((pRes.data || []).map((p) => [String(p.id), p]));
+        const rawChats = cRes.data || [];
+        chats = rawChats.filter((c) => !c.is_dm || String(c.member_a) === String(me.id) || String(c.member_b) === String(me.id));
+        allMsgs = mRes.data || [];
+      } else {
+        const pObj = lsGet("nx_tg_profiles", {});
+        profiles = new Map(Object.values(pObj).map((p) => [String(p.id), p]));
+        const rawChats = lsGet("nx_tg_chats", [{ id: "general", name: "Общий чат", is_dm: false, created_at: new Date().toISOString() }]);
+        chats = rawChats.filter((c) => !c.is_dm || String(c.member_a) === String(me.id) || String(c.member_b) === String(me.id));
+        allMsgs = lsGet("nx_tg_msgs", []);
+      }
+      renderSidebar();
+      if (activeChat) renderMessages();
+    }
+
+    function chatMeta(c) {
+      if (!c.is_dm) return { title: c.name, sub: "группа" };
+      const otherId = String(c.member_a) === String(me.id) ? c.member_b : c.member_a;
+      const p = profiles.get(String(otherId));
+      return { title: p?.display_nick || p?.nick || c.name, sub: p?.nick ? "@" + p.nick : "в сети" };
+    }
+
+    function renderSidebar() {
+      const q = el("search").value.trim().toLowerCase();
+      const qn = norm(q);
+      const readMap = getReadMap();
+
+      const msgByChat = new Map();
+      const unreadMap = new Map();
+      for (const m of allMsgs) {
+        const cid = String(m.chat_id);
+        msgByChat.set(cid, m);
+        if (String(m.user_id) !== String(me.id) && (!activeChat || String(activeChat.id) !== cid)) {
+          const readAt = new Date(readMap[cid] || 0).getTime();
+          if (new Date(m.created_at || 0).getTime() > readAt) {
+            unreadMap.set(cid, (unreadMap.get(cid) || 0) + 1);
+          }
+        }
+      }
+
+      const filteredChats = q
+        ? chats.filter((c) => chatMeta(c).title.toLowerCase().includes(q) || chatMeta(c).sub.toLowerCase().includes(q))
+        : chats;
+
+      let html = "";
+      if (filteredChats.length) {
+        html += filteredChats.map((c) => {
+          const info = chatMeta(c);
+          const last = msgByChat.get(String(c.id));
+          const preview = last ? (String(last.user_id) === String(me.id) ? "Вы: " : "") + last.text : (c.is_dm ? "Личный чат" : "Нет сообщений");
+          const unread = unreadMap.get(String(c.id)) || 0;
+          const act = activeChat && String(activeChat.id) === String(c.id) ? "active" : "";
+          return `<div class="chat-row ${act}" onclick="openChatById('${esc(c.id)}')">
+            <div class="avatar" style="background:${avatarColor(info.title)}">${esc(info.title.slice(0, 1).toUpperCase())}</div>
+            <div class="chat-meta">
+              <div class="chat-top"><span class="chat-name">${esc(info.title)}</span><span class="chat-time">${last ? timeStr(last.created_at) : ""}</span></div>
+              <div class="chat-bot"><span class="chat-preview">${esc(preview)}</span>${unread ? `<span class="unread">${unread > 99 ? "99+" : unread}</span>` : ""}</div>
+            </div>
+          </div>`;
+        }).join("");
+      }
+
+      // People search
+      const people = Array.from(profiles.values()).filter((p) =>
+        String(p.id) !== String(me.id) &&
+        (!q || norm(p.nick).includes(qn) || String(p.display_nick || "").toLowerCase().includes(q))
+      );
+      if (people.length && (q || !filteredChats.length)) {
+        html += `<div class="section-lbl">Люди</div>` + people.map((p) => {
+          const nm = p.display_nick || p.nick;
+          return `<div class="chat-row" onclick="startDM('${esc(p.id)}','${esc(p.nick)}','${esc(nm)}')">
+            <div class="avatar" style="background:${avatarColor(nm)}">${esc(nm.slice(0, 1).toUpperCase())}</div>
+            <div class="chat-meta">
+              <div class="chat-name">${esc(nm)}</div>
+              <div class="chat-preview">@${esc(p.nick)}</div>
+            </div>
+          </div>`;
+        }).join("");
+      }
+
+      el("chat-list").innerHTML = html || `<div class="hint" style="padding:28px;">Пока никого нет. Нажми кнопку ✏️ чтобы создать группу.</div>`;
+    }
+
+    window.openChatById = (id) => {
+      const c = chats.find((x) => String(x.id) === String(id));
+      if (!c) return;
+      activeChat = c;
+      replyTo = null;
+      el("reply-bar").classList.add("hidden");
+      const info = chatMeta(c);
+      el("ch-name").textContent = info.title;
+      el("ch-status").textContent = info.sub;
+      el("ch-avatar").textContent = info.title.slice(0, 1).toUpperCase();
+      el("ch-avatar").style.background = avatarColor(info.title);
+      el("no-chat").classList.add("hidden");
+      el("active-chat-wrap").classList.remove("hidden");
+      el("shell").classList.add("in-chat");
+      markRead(c.id);
+      renderSidebar();
+      renderMessages();
+    };
+
+    window.startDM = async (otherId, otherNick, otherName) => {
+      const key = dmKey(me.id, otherId);
+      let existing = chats.find((c) => c.dm_key === key);
+      if (existing) return openChatById(existing.id);
+
+      if (db) {
+        const { data } = await db.from("chats").insert({
+          name: otherName || otherNick, created_by: me.id, is_dm: true, dm_key: key, member_a: me.id, member_b: otherId
+        }).select("*").single();
+        if (data) { chats.unshift(data); return openChatById(data.id); }
+      } else {
+        const c = { id: "dm_" + Date.now(), name: otherName || otherNick, is_dm: true, dm_key: key, member_a: me.id, member_b: otherId, created_at: new Date().toISOString() };
+        const raw = lsGet("nx_tg_chats", []); raw.unshift(c); lsSet("nx_tg_chats", raw);
+        chats.unshift(c); openChatById(c.id);
+      }
+    };
+
+    function renderMessages() {
+      if (!activeChat) return;
+      const box = el("messages");
+      const list = allMsgs.filter((m) => String(m.chat_id) === String(activeChat.id));
+      if (!list.length) {
+        box.innerHTML = `<div class="empty"><div class="empty-pill">Напишите первое сообщение</div></div>`;
+        return;
+      }
+      box.innerHTML = list.map((m) => {
+        const mine = String(m.user_id) === String(me.id);
+        const author = userName(m.user_id, m.author_nick);
+        let text = m.text || "";
+        let replyHtml = "";
+        if (text.startsWith("↩ ")) {
+          const idx = text.indexOf("\n");
+          if (idx > 0) { replyHtml = `<div class="msg-reply">${esc(text.slice(2, idx))}</div>`; text = text.slice(idx + 1); }
+        }
+        return `<div class="msg-row ${mine ? "mine" : "other"}">
+          <div class="bubble" onclick="this.classList.toggle('show-actions')">
+            ${!mine && !activeChat.is_dm ? `<div class="msg-author">${esc(author)}</div>` : ""}
+            ${replyHtml}
+            <div class="msg-text">${esc(text)}</div>
+            <div class="msg-foot"><span>${timeStr(m.created_at)}</span>${mine ? `<span class="checks">✓✓</span>` : ""}</div>
+            <div class="bubble-actions">
+              <button class="mini-act" type="button" onclick="event.stopPropagation();setReply('${esc(author)}','${esc(text.replace(/'/g, ""))}')">Ответить</button>
+              ${mine ? `<button class="mini-act del" type="button" onclick="event.stopPropagation();delMsg('${esc(m.id)}')">Удалить</button>` : ""}
+            </div>
+          </div>
+        </div>`;
+      }).join("");
+      box.scrollTop = box.scrollHeight;
+      markRead(activeChat.id, list[list.length - 1].created_at);
+    }
+
+    window.setReply = (author, text) => {
+      replyTo = { author, text: text.slice(0, 60) };
+      el("reply-preview").textContent = `Ответ ${replyTo.author}: ${replyTo.text}`;
+      el("reply-bar").classList.remove("hidden");
+      el("msg-input").focus();
+    };
+
+    window.delMsg = async (id) => {
+      if (db) await db.from("messages").delete().eq("id", id);
+      allMsgs = allMsgs.filter((m) => String(m.id) !== String(id));
+      if (!db) lsSet("nx_tg_msgs", allMsgs);
+      renderMessages(); renderSidebar();
+    };
+
+    async function sendMsg() {
+      const inp = el("msg-input");
+      let text = inp.value.trim();
+      if (!text || !activeChat) return;
+      if (replyTo) { text = `↩ ${replyTo.author}: ${replyTo.text}\n${text}`; replyTo = null; el("reply-bar").classList.add("hidden"); }
+      inp.value = "";
+      const row = { chat_id: activeChat.id, user_id: me.id, author_nick: me.nick, author_email: me.nick + "@nexus", text };
+      if (db) {
+        await db.from("messages").insert(row);
+      } else {
+        const localRow = { id: "m_" + Date.now(), created_at: new Date().toISOString(), ...row };
+        allMsgs.push(localRow); lsSet("nx_tg_msgs", allMsgs);
+        renderMessages(); renderSidebar();
+      }
+    }
+
+    function subscribeRT() {
+      if (!db) return;
+      if (rtSub) db.removeChannel(rtSub);
+      rtSub = db.channel("tg_live")
+        .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, () => loadAllData())
+        .on("postgres_changes", { event: "*", schema: "public", table: "chats" }, () => loadAllData())
+        .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, () => loadAllData())
+        .subscribe();
+    }
+
+    function bootApp() {
+      el("auth-screen").classList.add("hidden");
+      el("shell").classList.remove("hidden");
+      subscribeRT();
+      loadAllData();
+    }
+
+    // Events
+    el("m-login").onclick = () => setAuthMode("login");
+    el("m-reg").onclick = () => setAuthMode("reg");
+    el("auth-go").onclick = doAuth;
+    el("in-code").onkeydown = (e) => { if (e.key === "Enter") doAuth(); };
+    el("search").oninput = renderSidebar;
+    el("back-btn").onclick = () => { activeChat = null; el("shell").classList.remove("in-chat"); renderSidebar(); };
+    el("reply-cancel").onclick = () => { replyTo = null; el("reply-bar").classList.add("hidden"); };
+    el("send-btn").onclick = sendMsg;
+    el("msg-input").onkeydown = (e) => { if (e.key === "Enter") sendMsg(); };
+    el("fab-new").onclick = () => { el("modal-group").classList.remove("hidden"); el("group-name").focus(); };
+    el("group-cancel").onclick = () => el("modal-group").classList.add("hidden");
+    el("group-create").onclick = async () => {
+      const name = el("group-name").value.trim(); if (!name) return;
+      el("group-name").value = ""; el("modal-group").classList.add("hidden");
+      if (db) {
+        const { data } = await db.from("chats").insert({ name, created_by: me.id, is_dm: false }).select("*").single();
+        if (data) { chats.unshift(data); openChatById(data.id); }
+      } else {
+        const c = { id: "g_" + Date.now(), name, is_dm: false, created_at: new Date().toISOString() };
+        const raw = lsGet("nx_tg_chats", []); raw.unshift(c); lsSet("nx_tg_chats", raw);
+        chats.unshift(c); openChatById(c.id);
+      }
+    };
+    el("btn-logout").onclick = async () => {
+      if (db) await db.auth.signOut();
+      if (rtSub && db) db.removeChannel(rtSub);
+      lsSet("nx_tg_session", null); me = null; activeChat = null;
+      el("shell").classList.add("hidden"); el("auth-screen").classList.remove("hidden");
+    };
+
+    el("auth-hint").textContent = db ? "Облако Supabase подключено — сообщения идут в реальном времени" : "Локальный режим (вставь anon-ключ Supabase для переписки с друзьями)";
+
+    (async () => {
+      if (db) {
+        const { data } = await db.auth.getSession();
+        const u = data.session?.user;
+        if (u) {
+          me = { id: u.id, nick: u.user_metadata?.nick || (u.email || "").split("@")[0] || "user", name: u.user_metadata?.display_nick || u.user_metadata?.nick || "User" };
+          bootApp();
+        }
+      } else {
+        me = lsGet("nx_tg_session", null);
+        if (me) bootApp();
+      }
+    })();
+  </script>
+</body>
+</html>
